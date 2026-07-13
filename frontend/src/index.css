@@ -1,0 +1,54 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-xmas-cream font-body text-gray-800 min-h-screen;
+  }
+  h1, h2, h3 {
+    @apply font-display;
+  }
+}
+
+@layer components {
+  .btn-primary {
+    @apply bg-xmas-red hover:bg-xmas-red-dark text-white font-bold py-3 px-6 rounded-2xl
+           transition-all duration-200 active:scale-95 shadow-lg hover:shadow-xl
+           disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+  .btn-secondary {
+    @apply bg-xmas-green hover:bg-xmas-green-dark text-white font-bold py-3 px-6 rounded-2xl
+           transition-all duration-200 active:scale-95 shadow-md hover:shadow-lg
+           disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+  .btn-ghost {
+    @apply border-2 border-xmas-red text-xmas-red hover:bg-xmas-red hover:text-white
+           font-bold py-3 px-6 rounded-2xl transition-all duration-200 active:scale-95;
+  }
+  .card {
+    @apply bg-white rounded-3xl shadow-lg p-6 border border-red-100;
+  }
+  .input-field {
+    @apply w-full border-2 border-red-200 rounded-2xl px-4 py-3 text-gray-800
+           focus:outline-none focus:border-xmas-red focus:ring-2 focus:ring-red-100
+           bg-white font-body transition-all duration-200;
+  }
+  .badge-open {
+    @apply inline-flex items-center gap-1 bg-green-100 text-xmas-green-dark
+           text-xs font-bold px-3 py-1 rounded-full;
+  }
+  .badge-locked {
+    @apply inline-flex items-center gap-1 bg-red-100 text-xmas-red-dark
+           text-xs font-bold px-3 py-1 rounded-full;
+  }
+}
+
+/* Snowflake animation helpers */
+.snowflake {
+  position: fixed;
+  pointer-events: none;
+  user-select: none;
+  animation: snowfall linear infinite;
+  z-index: 0;
+}
