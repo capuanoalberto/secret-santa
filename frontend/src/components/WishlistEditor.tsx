@@ -1,8 +1,30 @@
 import { useState } from 'react'
 import type { WishlistItem, WishlistItemCreate } from '../api/client'
 import { addWishlistItem, updateWishlistItem, deleteWishlistItem } from '../api/client'
+import Button from './Button'
+import { CardHeader } from './Card'
+import ConfirmDialog from './ConfirmDialog'
+import EmptyState from './EmptyState'
+import { SelectField, TextAreaField, TextField } from './Field'
+import IconButton from './IconButton'
+import { useToast } from './Toast'
 import WishlistItemCard from './WishlistItemCard'
 import { getErrorMessage } from '../lib/errors'
+
+const THEMES = [
+  '📚 Libri',
+  '🎮 Tech & Gaming',
+  '🍳 Cucina',
+  '👗 Moda',
+  '🎨 Arte',
+  '🌿 Benessere',
+  '🏋️ Sport',
+  '🎵 Musica',
+  '🧸 Giochi',
+  '✈️ Viaggi',
+]
+
+const EMPTY_FORM: WishlistItemCreate = { title: '', description: '', theme: '' }
 
 interface Props {
   participantToken: string
@@ -10,7 +32,7 @@ interface Props {
   onUpdate: () => void
 }
 
-interface WishlistFormProps {
+interface FormProps {
   form: WishlistItemCreate
   onChange: (next: WishlistItemCreate) => void
   onSubmit: () => void
@@ -20,162 +42,222 @@ interface WishlistFormProps {
   error: string
 }
 
-const THEMES = ['📚 Libri', '🎮 Tech & Gaming', '🍳 Cucina', '👗 Moda', '🎨 Arte', '🌿 Benessere', '🏋️ Sport', '🎵 Musica', '🧸 Giochi', '✈️ Viaggi']
-
-const EMPTY_FORM: WishlistItemCreate = { title: '', description: '', theme: '' }
-
-function WishlistForm({ form, onChange, onSubmit, onCancel, submitLabel, loading, error }: WishlistFormProps) {
+function WishlistForm({ form, onChange, onSubmit, onCancel, submitLabel, loading, error }: FormProps) {
   return (
-    <div className="mt-3 space-y-3 bg-red-50 rounded-2xl p-4 border border-red-100">
-      <div>
-        <label className="text-xs font-bold text-xmas-red-dark uppercase tracking-wide">Cosa desideri? *</label>
-        <input
-          className="input-field mt-1"
-          placeholder="es. Libro di cucina giapponese"
-          value={form.title}
-          onChange={e => onChange({ ...form, title: e.target.value })}
-        />
-      </div>
-      <div>
-        <label className="text-xs font-bold text-xmas-red-dark uppercase tracking-wide">Cosa ti piace?</label>
-        <textarea
-          className="input-field mt-1 resize-none"
-          rows={2}
-          placeholder="Ad esempio: adoro le storie fantasy e i regali creativi"
-          value={form.description}
-          onChange={e => onChange({ ...form, description: e.target.value })}
-        />
-      </div>
-      <div>
-        <label className="text-xs font-bold text-xmas-red-dark uppercase tracking-wide">Temi regalo preferiti</label>
-        <select
-          className="input-field mt-1"
-          value={form.theme}
-          onChange={e => onChange({ ...form, theme: e.target.value })}
-        >
-          <option value="">— Scegli un tema —</option>
-          {THEMES.map(t => <option key={t} value={t}>{t}</option>)}
-        </select>
-      </div>
-      {error && <p className="text-red-600 text-sm font-medium">{error}</p>}
+    <form
+      onSubmit={e => {
+        e.preventDefault()
+        onSubmit()
+      }}
+      noValidate
+      className="space-y-4 rounded-xl border border-gold-300 bg-gold-100/40 p-4"
+    >
+      <TextField
+        label="Cosa desideri?"
+        placeholder="Un libro di cucina giapponese"
+        value={form.title}
+        onChange={e => onChange({ ...form, title: e.target.value })}
+        error={error}
+        autoFocus
+      />
+      <TextAreaField
+        label="Qualche dettaglio in più"
+        optional
+        hint="Taglia, colore, autore preferito… tutto ciò che rende più facile azzeccare il regalo."
+        rows={3}
+        placeholder="Adoro le ricette vegetariane e i libri illustrati."
+        value={form.description}
+        onChange={e => onChange({ ...form, description: e.target.value })}
+      />
+      <SelectField
+        label="Tema del regalo"
+        optional
+        value={form.theme}
+        onChange={e => onChange({ ...form, theme: e.target.value })}
+      >
+        <option value="">Nessun tema</option>
+        {THEMES.map(theme => (
+          <option key={theme} value={theme}>
+            {theme}
+          </option>
+        ))}
+      </SelectField>
+
       <div className="flex gap-2 pt-1">
-        <button className="btn-primary flex-1 py-2 text-sm" onClick={onSubmit} disabled={loading}>
-          {loading ? '⏳ Salvataggio...' : submitLabel}
-        </button>
-        <button className="btn-ghost flex-1 py-2 text-sm" onClick={onCancel}>Annulla</button>
+        <Button type="submit" loading={loading} icon="check">
+          {submitLabel}
+        </Button>
+        <Button type="button" variant="ghost" onClick={onCancel} disabled={loading}>
+          Annulla
+        </Button>
       </div>
-    </div>
+    </form>
   )
 }
 
 export default function WishlistEditor({ participantToken, items, onUpdate }: Props) {
+  const toast = useToast()
   const [adding, setAdding] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState<WishlistItemCreate>(EMPTY_FORM)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [pendingDelete, setPendingDelete] = useState<WishlistItem | null>(null)
 
   const resetForm = () => {
     setForm(EMPTY_FORM)
     setError('')
   }
 
-  /** Creazione e modifica condividono validazione, normalizzazione e gestione errori. */
-  const submitForm = async (save: (payload: WishlistItemCreate) => Promise<unknown>) => {
-    if (!form.title.trim()) { setError('Il titolo è obbligatorio'); return }
+  const closeForm = () => {
+    setAdding(false)
+    setEditingId(null)
+    resetForm()
+  }
+
+  /** Creazione e modifica condividono validazione, normalizzazione ed errori. */
+  const submitForm = async (save: (payload: WishlistItemCreate) => Promise<unknown>, successMessage: string) => {
+    if (!form.title.trim()) {
+      setError('Scrivi almeno cosa desideri')
+      return
+    }
     setLoading(true)
     try {
       await save({
         title: form.title.trim(),
-        description: form.description || undefined,
+        description: form.description?.trim() || undefined,
         theme: form.theme || undefined,
       })
-      setAdding(false)
-      setEditingId(null)
-      resetForm()
+      closeForm()
       onUpdate()
+      toast(successMessage)
     } catch (err) {
-      setError(getErrorMessage(err, 'Errore nel salvataggio'))
+      setError(getErrorMessage(err, 'Non riesco a salvare. Riprova.'))
     }
     setLoading(false)
   }
 
-  const handleDelete = async (itemId: string) => {
-    if (!confirm('Rimuovere questo desiderio?')) return
+  const confirmDelete = async () => {
+    if (!pendingDelete) return
     setLoading(true)
     try {
-      await deleteWishlistItem(participantToken, itemId)
+      await deleteWishlistItem(participantToken, pendingDelete.id)
+      setPendingDelete(null)
       onUpdate()
+      toast('Desiderio rimosso')
     } catch (err) {
-      setError(getErrorMessage(err, 'Errore nella rimozione'))
+      toast(getErrorMessage(err, 'Non riesco a rimuoverlo. Riprova.'), 'error')
     }
     setLoading(false)
   }
 
   const startEdit = (item: WishlistItem) => {
     setEditingId(item.id)
-    setForm({ title: item.title, description: item.description ?? '', theme: item.theme ?? '' })
     setAdding(false)
+    setForm({ title: item.title, description: item.description ?? '', theme: item.theme ?? '' })
     setError('')
   }
 
+  const isFormOpen = adding || editingId !== null
+
   return (
-    <div>
-      <div className="flex items-center justify-between mb-4">
-        <h3 className="text-xl font-display text-xmas-red">🎁 La mia wishlist</h3>
-        {!adding && !editingId && (
-          <button className="btn-secondary py-2 px-4 text-sm" onClick={() => { setAdding(true); setEditingId(null); resetForm() }}>
-            + Aggiungi
-          </button>
+    <>
+      <CardHeader
+        title="La tua wishlist"
+        icon="list"
+        count={items.length}
+        description="Chi ti farà il regalo vedrà questa lista. Più sei preciso, meglio è."
+        action={
+          !isFormOpen && (
+            <Button
+              size="sm"
+              variant="outline"
+              icon="plus"
+              onClick={() => {
+                setAdding(true)
+                setEditingId(null)
+                resetForm()
+              }}
+            >
+              Aggiungi
+            </Button>
+          )
+        }
+      />
+
+      {items.length === 0 && !adding && (
+        <EmptyState
+          icon="gift"
+          title="Nessun desiderio, per ora"
+          description="Aggiungine almeno uno: eviterai regali a sorpresa che finiscono in un cassetto."
+          action={
+            <Button size="sm" icon="plus" onClick={() => setAdding(true)}>
+              Aggiungi il primo
+            </Button>
+          }
+        />
+      )}
+
+      <div className="space-y-2.5">
+        {items.map(item =>
+          editingId === item.id ? (
+            <WishlistForm
+              key={item.id}
+              form={form}
+              onChange={setForm}
+              onSubmit={() =>
+                submitForm(
+                  payload => updateWishlistItem(participantToken, item.id, payload),
+                  'Desiderio aggiornato',
+                )
+              }
+              onCancel={closeForm}
+              submitLabel="Salva modifiche"
+              loading={loading}
+              error={error}
+            />
+          ) : (
+            <WishlistItemCard
+              key={item.id}
+              item={item}
+              actions={
+                <>
+                  <IconButton icon="pencil" label="Modifica" onClick={() => startEdit(item)} />
+                  <IconButton icon="trash" label="Elimina" tone="danger" onClick={() => setPendingDelete(item)} />
+                </>
+              }
+            />
+          ),
         )}
       </div>
 
-      {items.length === 0 && !adding && (
-        <div className="text-center py-8 text-gray-400">
-          <div className="text-4xl mb-2">🎄</div>
-          <p className="text-sm">La wishlist è vuota.<br />Aggiungi i tuoi desideri!</p>
+      {adding && (
+        <div className={items.length > 0 ? 'mt-2.5' : ''}>
+          <WishlistForm
+            form={form}
+            onChange={setForm}
+            onSubmit={() =>
+              submitForm(payload => addWishlistItem(participantToken, payload), 'Desiderio aggiunto')
+            }
+            onCancel={closeForm}
+            submitLabel="Aggiungi"
+            loading={loading}
+            error={error}
+          />
         </div>
       )}
 
-      <div className="space-y-3">
-        {items.map(item => (
-          <div key={item.id}>
-            {editingId === item.id ? (
-              <WishlistForm
-                form={form}
-                onChange={setForm}
-                onSubmit={() => submitForm(payload => updateWishlistItem(participantToken, item.id, payload))}
-                onCancel={() => { setEditingId(null); resetForm() }}
-                submitLabel="💾 Salva modifiche"
-                loading={loading}
-                error={error}
-              />
-            ) : (
-              <WishlistItemCard
-                item={item}
-                actions={
-                  <>
-                    <button onClick={() => startEdit(item)} className="p-2 text-gray-400 hover:text-xmas-gold rounded-xl hover:bg-yellow-50 transition-colors" title="Modifica">✏️</button>
-                    <button onClick={() => handleDelete(item.id)} className="p-2 text-gray-400 hover:text-xmas-red rounded-xl hover:bg-red-50 transition-colors" title="Elimina">🗑️</button>
-                  </>
-                }
-              />
-            )}
-          </div>
-        ))}
-      </div>
-
-      {adding && (
-        <WishlistForm
-          form={form}
-          onChange={setForm}
-          onSubmit={() => submitForm(payload => addWishlistItem(participantToken, payload))}
-          onCancel={() => { setAdding(false); resetForm() }}
-          submitLabel="✨ Aggiungi desiderio"
-          loading={loading}
-          error={error}
-        />
-      )}
-    </div>
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        tone="danger"
+        icon="trash"
+        title="Rimuovere questo desiderio?"
+        description={pendingDelete ? `"${pendingDelete.title}" sparirà dalla tua wishlist.` : undefined}
+        confirmLabel="Rimuovi"
+        loading={loading}
+        onConfirm={confirmDelete}
+        onCancel={() => setPendingDelete(null)}
+      />
+    </>
   )
 }

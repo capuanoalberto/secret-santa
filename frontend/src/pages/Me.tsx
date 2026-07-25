@@ -1,106 +1,149 @@
 import { useCallback } from 'react'
 import { useParams } from 'react-router-dom'
 import { getMe } from '../api/client'
+import type { MeOut } from '../api/client'
+import Badge from '../components/Badge'
+import { Card, CardHeader } from '../components/Card'
+import CopyField from '../components/CopyField'
+import EmptyState from '../components/EmptyState'
+import Icon from '../components/Icon'
+import Page from '../components/Page'
+import PageHeader, { EventFacts } from '../components/PageHeader'
+import { ErrorScreen, LoadingScreen } from '../components/StatusScreen'
 import WishlistEditor from '../components/WishlistEditor'
 import WishlistItemCard from '../components/WishlistItemCard'
-import { ErrorScreen, LoadingScreen } from '../components/StatusScreen'
-import Pill from '../components/Pill'
 import { useAsyncData } from '../hooks/useAsyncData'
-import { useCopyToClipboard } from '../hooks/useCopyToClipboard'
 
 export default function Me() {
   const { participantToken } = useParams<{ participantToken: string }>()
-  const { copied, copy } = useCopyToClipboard()
 
   const fetchMe = useCallback(() => getMe(participantToken!), [participantToken])
   const { data, error, reload } = useAsyncData(
     fetchMe,
-    'Non riesco a caricare i tuoi dati. Il link potrebbe essere scaduto.',
+    'Non riesco a caricare la tua pagina. Il link potrebbe non essere più valido.',
   )
 
-  if (error) return <ErrorScreen message={error} />
-  if (!data) return <LoadingScreen />
+  if (error) return <ErrorScreen title="Accesso non riuscito" message={error} />
+  if (!data) return <LoadingScreen message="Carico la tua pagina…" />
 
   const isLocked = data.event_status === 'LOCKED'
 
   return (
-    <div className="min-h-screen px-4 py-8 max-w-lg mx-auto">
-      {/* Header */}
-      <div className="text-center mb-6">
-        <div className="text-5xl mb-2">🎅</div>
-        <h1 className="text-3xl font-display text-xmas-red">{data.event_name}</h1>
-        <p className="text-gray-500 mt-1">Ciao, <strong className="text-xmas-green">{data.name}</strong>! 👋</p>
-        <div className="flex items-center justify-center gap-2 mt-2 flex-wrap">
-          {isLocked
-            ? <span className="badge-locked">🔒 Assegnazioni chiuse</span>
-            : <span className="badge-open">🟢 In attesa di assegnazione</span>
-          }
-          {data.budget != null && <Pill tone="yellow">💰 €{data.budget}</Pill>}
-        </div>
+    <Page>
+      <PageHeader
+        eyebrow={`Ciao, ${data.name}`}
+        title={data.event_name}
+        facts={
+          <>
+            {isLocked ? (
+              <Badge tone="green" surface="dark" icon="lock">
+                Sorteggio fatto
+              </Badge>
+            ) : (
+              <Badge tone="gold" surface="dark" icon="clock">
+                In attesa del sorteggio
+              </Badge>
+            )}
+            <EventFacts budget={data.budget} eventDate={data.event_date} />
+          </>
+        }
+      />
+
+      <div className="space-y-4">
+        {isLocked && data.receiver && <Reveal receiver={data.receiver} />}
+        {isLocked && !data.receiver && <MissedDraw />}
+        {!isLocked && <Waiting />}
+
+        {/* La wishlist è il cuore della pagina: sta sempre in evidenza. */}
+        <Card>
+          <WishlistEditor
+            participantToken={participantToken!}
+            items={data.wishlist_items}
+            onUpdate={reload}
+          />
+        </Card>
+
+        <Card>
+          <CardHeader
+            title="Il tuo accesso"
+            icon="link"
+            description="Questo link è personale: salvalo per rientrare da qualsiasi dispositivo."
+          />
+          <CopyField label="Link personale" value={window.location.href} privateHint />
+        </Card>
+      </div>
+    </Page>
+  )
+}
+
+function Reveal({ receiver }: { receiver: NonNullable<MeOut['receiver']> }) {
+  return (
+    <Card highlight className="animate-reveal bg-gradient-to-b from-gold-100 to-cream-50">
+      <div className="text-center">
+        <span className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full bg-berry-600 text-white">
+          <Icon name="gift" size={24} />
+        </span>
+        <p className="text-sm font-medium text-ink-500">Farai il regalo a</p>
+        <p className="mt-1 font-display text-3xl font-semibold text-pine-800 sm:text-4xl">{receiver.name}</p>
       </div>
 
-      {/* Assignment reveal */}
-      {isLocked && data.receiver && (
-        <div className="card mb-6 bg-gradient-to-br from-red-50 to-yellow-50 border-2 border-xmas-gold">
-          <div className="text-center mb-4">
-            <div className="text-4xl mb-1">🎁</div>
-            <h2 className="text-2xl font-display text-xmas-red">Farai il regalo a...</h2>
-            <div className="mt-3 bg-white rounded-2xl py-3 px-6 inline-block shadow-md border border-yellow-200">
-              <p className="text-3xl font-display text-xmas-red">{data.receiver.name}</p>
-            </div>
+      <div className="mt-6">
+        <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.14em] text-gold-600">
+          <Icon name="list" size={15} />
+          La sua wishlist
+        </h3>
+        {receiver.wishlist_items.length > 0 ? (
+          <div className="space-y-2">
+            {receiver.wishlist_items.map(item => (
+              <WishlistItemCard key={item.id} item={item} onGoldSurface />
+            ))}
           </div>
-
-          {data.receiver.wishlist_items.length > 0 ? (
-            <div>
-              <h3 className="font-bold text-xmas-green-dark text-sm uppercase tracking-wide mb-3">La sua wishlist 🌟</h3>
-              <div className="space-y-2">
-                {data.receiver.wishlist_items.map(item => (
-                  <WishlistItemCard key={item.id} item={item} compact themeTone="blue" />
-                ))}
-              </div>
-            </div>
-          ) : (
-            <div className="text-center text-gray-400 text-sm mt-2">
-              <p>Non ha ancora aggiunto desideri 😊</p>
-              <p className="text-xs mt-1">Potrà aggiungerli in qualsiasi momento!</p>
-            </div>
-          )}
-        </div>
-      )}
-
-      {!isLocked && (
-        <div className="card mb-6 text-center bg-green-50 border-green-200">
-          <div className="text-3xl mb-2">⏳</div>
-          <h2 className="text-xl font-display text-xmas-green">In attesa del sorteggio</h2>
-          <p className="text-gray-500 text-sm mt-1">L'organizzatore non ha ancora effettuato le assegnazioni. Intanto, aggiorna la tua wishlist!</p>
-        </div>
-      )}
-
-      {/* Wishlist editor */}
-      <div className="card mb-6">
-        <WishlistEditor
-          participantToken={participantToken!}
-          items={data.wishlist_items}
-          onUpdate={reload}
-        />
+        ) : (
+          <EmptyState
+            icon="clock"
+            title="Non ha ancora scritto nulla"
+            description="Può aggiungere i suoi desideri in qualsiasi momento: ripassa di qui più avanti."
+          />
+        )}
       </div>
+    </Card>
+  )
+}
 
-      {/* Save link */}
-      <div className="card bg-yellow-50 border-yellow-200">
-        <div className="flex items-start gap-3">
-          <div className="text-2xl">🔗</div>
-          <div className="flex-1">
-            <h3 className="font-bold text-gray-800 text-sm">Salva il tuo link personale</h3>
-            <p className="text-gray-500 text-xs mt-0.5">Questo link è il tuo accesso personale all'evento. Salvalo nei preferiti!</p>
-            <button
-              onClick={() => copy(window.location.href)}
-              className="mt-2 text-xs font-bold text-xmas-green hover:text-xmas-green-dark transition-colors"
-            >
-              {copied ? '✅ Link copiato!' : '📋 Copia link'}
-            </button>
-          </div>
+function MissedDraw() {
+  return (
+    <Card>
+      <div className="flex gap-3.5">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-berry-100 text-berry-600">
+          <Icon name="alert" size={20} />
+        </span>
+        <div>
+          <h2 className="font-semibold text-pine-800">Non risulti nel sorteggio</h2>
+          <p className="mt-1 text-sm leading-relaxed text-ink-500">
+            Il sorteggio è stato fatto prima che ti unissi. Scrivi all’organizzatore: può ripeterlo per
+            includere anche te.
+          </p>
         </div>
       </div>
-    </div>
+    </Card>
+  )
+}
+
+function Waiting() {
+  return (
+    <Card>
+      <div className="flex gap-3.5">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-cream-200 text-gold-600">
+          <Icon name="clock" size={20} />
+        </span>
+        <div>
+          <h2 className="font-semibold text-pine-800">Il sorteggio non è ancora partito</h2>
+          <p className="mt-1 text-sm leading-relaxed text-ink-500">
+            Nel frattempo scrivi la tua wishlist: chi ti verrà assegnato la vedrà appena l’organizzatore
+            avvia il sorteggio.
+          </p>
+        </div>
+      </div>
+    </Card>
   )
 }

@@ -1,187 +1,266 @@
 import { useCallback, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { getHostDashboard, assignRandom, resetAssignments } from '../api/client'
+import { assignRandom, getHostDashboard, resetAssignments } from '../api/client'
+import Badge from '../components/Badge'
+import Button from '../components/Button'
+import { Card, CardHeader } from '../components/Card'
+import ConfirmDialog from '../components/ConfirmDialog'
+import CopyField from '../components/CopyField'
+import EmptyState from '../components/EmptyState'
+import Icon from '../components/Icon'
+import Page from '../components/Page'
+import PageHeader, { EventFacts } from '../components/PageHeader'
 import { ErrorScreen, LoadingScreen } from '../components/StatusScreen'
-import Pill from '../components/Pill'
+import { useToast } from '../components/Toast'
 import { useAsyncData } from '../hooks/useAsyncData'
-import { useCopyToClipboard } from '../hooks/useCopyToClipboard'
 import { getErrorMessage } from '../lib/errors'
+import { pluralize } from '../lib/format'
 import { hostSession } from '../lib/storage'
+
+const MIN_PARTICIPANTS = 2
+
+type PendingAction = 'draw' | 'reset' | null
 
 export default function Host() {
   const { hostToken } = useParams<{ hostToken: string }>()
-  const [loading, setLoading] = useState(false)
-  const [actionMsg, setActionMsg] = useState('')
-  const joinLink = useCopyToClipboard()
-  const hostLink = useCopyToClipboard()
+  const toast = useToast()
+  const [pending, setPending] = useState<PendingAction>(null)
+  const [working, setWorking] = useState(false)
 
   const fetchDashboard = useCallback(() => getHostDashboard(hostToken!), [hostToken])
-  const { data, error, reload } = useAsyncData(fetchDashboard, 'Dashboard non trovata. Controlla il link.')
+  const { data, error, reload } = useAsyncData(
+    fetchDashboard,
+    'Non riesco ad aprire la dashboard. Controlla di aver copiato il link per intero.',
+  )
 
-  const copyJoinLink = () => {
-    const token = data?.event.join_token || hostSession.joinTokenFor(data?.event.id) || ''
-    joinLink.copy(`${window.location.origin}/join/${token}`)
-  }
-
-  const handleRandomAssign = async () => {
-    if (!confirm('Generare assegnazioni casuali? L\'evento verrà bloccato.')) return
-    setLoading(true)
+  const runDraw = async () => {
+    setWorking(true)
     try {
       await assignRandom(hostToken!)
-      setActionMsg('✅ Assegnazioni generate! L\'evento è ora LOCKED.')
+      setPending(null)
       reload()
+      toast('Sorteggio completato: ognuno vede il suo abbinamento')
     } catch (err) {
-      setActionMsg(`❌ ${getErrorMessage(err, 'Errore nella generazione')}`)
+      toast(getErrorMessage(err, 'Il sorteggio non è riuscito. Riprova.'), 'error')
     }
-    setLoading(false)
+    setWorking(false)
   }
 
-  const handleReset = async () => {
-    if (!confirm('Resettare tutte le assegnazioni? L\'evento tornerà OPEN.')) return
-    setLoading(true)
+  const runReset = async () => {
+    setWorking(true)
     try {
       await resetAssignments(hostToken!)
-      setActionMsg('🔓 Assegnazioni resettate. Evento tornato OPEN.')
+      setPending(null)
       reload()
+      toast('Abbinamenti annullati: l’evento è di nuovo aperto')
     } catch (err) {
-      setActionMsg(`❌ ${getErrorMessage(err, 'Errore nel reset')}`)
+      toast(getErrorMessage(err, 'Non riesco ad annullare gli abbinamenti. Riprova.'), 'error')
     }
-    setLoading(false)
+    setWorking(false)
   }
 
-  if (error) return <ErrorScreen message={error} />
-  if (!data) return <LoadingScreen message="Caricamento dashboard..." />
+  if (error) return <ErrorScreen title="Dashboard non raggiungibile" message={error} />
+  if (!data) return <LoadingScreen message="Carico la dashboard…" />
 
-  const isLocked = data.event.status === 'LOCKED'
+  const { event, participants, assignments } = data
+  const isLocked = event.status === 'LOCKED'
+  const joinToken = event.join_token || hostSession.joinTokenFor(event.id) || ''
+  const joinLink = `${window.location.origin}/join/${joinToken}`
+  const canDraw = participants.length >= MIN_PARTICIPANTS
 
   return (
-    <div className="min-h-screen px-4 py-8 max-w-2xl mx-auto">
-      {/* Header */}
-      <div className="text-center mb-6">
-        <div className="text-5xl mb-2">🎄</div>
-        <h1 className="text-3xl font-display text-xmas-red">{data.event.name}</h1>
-        <p className="text-gray-500 mt-1">Dashboard organizzatore · <strong className="text-xmas-green">{data.event.host_name}</strong></p>
-        <div className="flex items-center justify-center gap-2 mt-2 flex-wrap">
-          {isLocked
-            ? <span className="badge-locked">🔒 LOCKED</span>
-            : <span className="badge-open">🟢 OPEN</span>
-          }
-          <Pill tone="blue">👥 {data.participants.length} partecipanti</Pill>
-          {data.event.budget != null && <Pill tone="yellow">💰 €{data.event.budget}</Pill>}
-        </div>
-      </div>
+    <Page width="lg">
+      <PageHeader
+        eyebrow="Dashboard organizzatore"
+        title={event.name}
+        facts={
+          <>
+            {isLocked ? (
+              <Badge tone="green" surface="dark" icon="lock">
+                Sorteggio fatto
+              </Badge>
+            ) : (
+              <Badge tone="gold" surface="dark" icon="unlock">
+                Iscrizioni aperte
+              </Badge>
+            )}
+            <EventFacts
+              budget={event.budget}
+              eventDate={event.event_date}
+              participantCount={participants.length}
+            />
+          </>
+        }
+      />
 
-      {/* Action message */}
-      {actionMsg && (
-        <div className="mb-4 bg-green-50 border border-green-200 text-green-800 text-sm rounded-2xl px-4 py-3 text-center font-semibold">
-          {actionMsg}
-        </div>
-      )}
-
-      {/* Links */}
-      <div className="card mb-4">
-        <h2 className="text-xl font-display text-xmas-red mb-3">🔗 Link da condividere</h2>
-        <div className="space-y-3">
-          <div className="bg-green-50 rounded-2xl p-3 flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-xmas-green-dark uppercase">Link per i partecipanti</p>
-              <p className="text-xs text-gray-500 truncate mt-0.5">{window.location.origin}/join/...</p>
-            </div>
-            <button onClick={copyJoinLink} className="btn-secondary py-2 px-3 text-xs shrink-0">
-              {joinLink.copied ? '✅ Copiato' : '📋 Copia'}
-            </button>
-          </div>
-          <div className="bg-red-50 rounded-2xl p-3 flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-xmas-red-dark uppercase">Link organizzatore (privato!)</p>
-              <p className="text-xs text-gray-500 truncate mt-0.5">{window.location.href.substring(0, 50)}...</p>
-            </div>
-            <button onClick={() => hostLink.copy(window.location.href)} className="btn-ghost py-2 px-3 text-xs shrink-0">
-              {hostLink.copied ? '✅ Copiato' : '📋 Copia'}
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Actions */}
-      <div className="card mb-4">
-        <h2 className="text-xl font-display text-xmas-red mb-3">⚡ Azioni</h2>
-        <div className="flex flex-wrap gap-3">
-          {!isLocked && (
-            <button
-              className="btn-primary flex-1 min-w-[140px]"
-              onClick={handleRandomAssign}
-              disabled={loading || data.participants.length < 2}
-            >
-              🎲 Sorteggio casuale
-            </button>
-          )}
-          {isLocked && (
-            <button className="btn-ghost flex-1 min-w-[140px]" onClick={handleReset} disabled={loading}>
-              🔓 Resetta assegnazioni
-            </button>
-          )}
-        </div>
-        {data.participants.length < 2 && !isLocked && (
-          <p className="text-xs text-gray-400 mt-2">Servono almeno 2 partecipanti per il sorteggio</p>
+      <div className="space-y-4">
+        {/* Il passo successivo cambia in base allo stato dell'evento. */}
+        {!isLocked && !canDraw && (
+          <Card highlight>
+            <CardHeader
+              title="Invita le persone"
+              icon="link"
+              description={`Servono almeno ${MIN_PARTICIPANTS} partecipanti per sorteggiare. Al momento ${
+                participants.length === 0 ? 'non c’è ancora nessuno' : 'ce n’è solo uno'
+              }.`}
+            />
+            <CopyField
+              label="Link di invito"
+              value={joinLink}
+              description="Condividilo pure liberamente: chi lo apre entra senza registrarsi."
+            />
+          </Card>
         )}
-      </div>
 
-      {/* Participants */}
-      <div className="card mb-4">
-        <h2 className="text-xl font-display text-xmas-red mb-3">👥 Partecipanti ({data.participants.length})</h2>
-        {data.participants.length === 0 ? (
-          <div className="text-center py-6 text-gray-400">
-            <div className="text-3xl mb-2">⏳</div>
-            <p className="text-sm">Nessun partecipante ancora.<br />Condividi il link!</p>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {data.participants.map(p => (
-              <div key={p.id} className="bg-gray-50 rounded-2xl p-3 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 bg-xmas-red rounded-full flex items-center justify-center text-white font-bold text-sm">
-                    {p.name[0].toUpperCase()}
-                  </div>
-                  <div>
-                    <p className="font-bold text-gray-800 text-sm">{p.name}</p>
-                    <p className="text-xs text-gray-400">{p.wishlist_items.length} desideri</p>
-                  </div>
-                </div>
-                <div className="text-right">
+        {!isLocked && canDraw && (
+          <Card highlight>
+            <CardHeader
+              title="Tutto pronto per il sorteggio"
+              icon="shuffle"
+              description={`${pluralize(participants.length, 'persona è dentro', 'persone sono dentro')}. Il sorteggio abbina tutti in modo casuale, senza che nessuno peschi sé stesso.`}
+            />
+            <Button size="lg" icon="shuffle" onClick={() => setPending('draw')} fullWidth>
+              Avvia il sorteggio
+            </Button>
+            <p className="mt-3 flex items-start gap-2 text-[13px] leading-relaxed text-ink-500">
+              <Icon name="info" size={15} className="mt-0.5 text-gold-600" />
+              Da quel momento le iscrizioni si chiudono. Potrai comunque annullare e rifare il sorteggio.
+            </p>
+          </Card>
+        )}
+
+        {isLocked && (
+          <Card>
+            <CardHeader
+              title="Abbinamenti"
+              icon="gift"
+              count={assignments.length}
+              description="Ogni partecipante vede solo il proprio. Questa è l’unica vista completa."
+            />
+            {assignments.length === 0 ? (
+              <EmptyState icon="alert" title="Nessun abbinamento registrato" />
+            ) : (
+              <ul className="space-y-2">
+                {assignments.map(a => (
+                  <li
+                    key={a.giver_id}
+                    className="flex items-center gap-3 rounded-xl border border-cream-300 bg-cream-100/70 p-3"
+                  >
+                    <Avatar name={a.giver_name} />
+                    <span className="min-w-0 flex-1 truncate font-medium text-ink-900">{a.giver_name}</span>
+                    <Icon name="arrowRight" size={17} className="text-gold-600" />
+                    <span className="min-w-0 flex-1 truncate text-right font-medium text-pine-700 sm:text-left">
+                      {a.receiver_name}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        )}
+
+        {/* Partecipanti */}
+        <Card>
+          <CardHeader
+            title="Partecipanti"
+            icon="users"
+            count={participants.length}
+            description="Chi non ha ancora scritto la wishlist rischia un regalo a caso: mandagli un promemoria."
+          />
+          {participants.length === 0 ? (
+            <EmptyState
+              icon="users"
+              title="Ancora nessuno"
+              description="Usa il link di invito per far entrare le prime persone."
+            />
+          ) : (
+            <ul className="space-y-2">
+              {participants.map(p => (
+                <li
+                  key={p.id}
+                  className="flex items-center gap-3 rounded-xl border border-cream-300 bg-cream-100/70 p-3"
+                >
+                  <Avatar name={p.name} />
+                  <span className="min-w-0 flex-1 truncate font-medium text-ink-900">{p.name}</span>
                   {p.wishlist_items.length > 0 ? (
-                    <span className="text-xs bg-green-100 text-green-700 px-2 py-1 rounded-full font-semibold">✅ Wishlist ok</span>
+                    <Badge tone="green" icon="check">
+                      {pluralize(p.wishlist_items.length, 'desiderio', 'desideri')}
+                    </Badge>
                   ) : (
-                    <span className="text-xs bg-gray-100 text-gray-500 px-2 py-1 rounded-full">📭 Vuota</span>
+                    <Badge tone="neutral">Wishlist vuota</Badge>
                   )}
-                </div>
-              </div>
-            ))}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        {/* Link */}
+        <Card>
+          <CardHeader title="Link" icon="link" />
+          <div className="space-y-3">
+            {!isLocked && canDraw && (
+              <CopyField
+                label="Link di invito"
+                value={joinLink}
+                description="Chi lo apre entra senza registrarsi."
+              />
+            )}
+            <CopyField
+              label="Link della dashboard"
+              value={window.location.href}
+              description="Ti riporta qui. Tienilo per te: chi ce l’ha può gestire l’evento e vedere tutti gli abbinamenti."
+              privateHint
+            />
+          </div>
+        </Card>
+
+        {/* Azione distruttiva, tenuta in fondo e visivamente separata. */}
+        {isLocked && (
+          <div className="rounded-card border border-berry-600/25 bg-berry-600/[0.07] p-5">
+            <h2 className="font-semibold text-cream-50">Annullare il sorteggio?</h2>
+            <p className="mt-1 text-sm leading-relaxed text-cream-200/75">
+              Gli abbinamenti vengono cancellati e le iscrizioni riaperte. Chi aveva già scoperto il proprio
+              destinatario continuerà a ricordarselo.
+            </p>
+            <Button variant="outlineLight" size="sm" icon="unlock" className="mt-4" onClick={() => setPending('reset')}>
+              Annulla gli abbinamenti
+            </Button>
           </div>
         )}
       </div>
 
-      {/* Assignments */}
-      {isLocked && data.assignments.length > 0 && (
-        <div className="card">
-          <h2 className="text-xl font-display text-xmas-red mb-3">🎁 Assegnazioni</h2>
-          <div className="space-y-2">
-            {data.assignments.map(a => (
-              <div key={a.giver_id} className="bg-gradient-to-r from-red-50 to-green-50 rounded-2xl p-3 flex items-center gap-3 border border-red-100">
-                <div className="w-8 h-8 bg-xmas-red rounded-full flex items-center justify-center text-white font-bold text-sm shrink-0">
-                  {a.giver_name[0].toUpperCase()}
-                </div>
-                <div className="flex-1 flex items-center gap-2">
-                  <span className="font-bold text-gray-800 text-sm">{a.giver_name}</span>
-                  <span className="text-xmas-gold text-lg">→</span>
-                  <span className="font-bold text-xmas-green text-sm">{a.receiver_name}</span>
-                </div>
-                <div className="text-lg">🎁</div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
+      <ConfirmDialog
+        open={pending === 'draw'}
+        icon="shuffle"
+        title="Avviare il sorteggio?"
+        description={`${pluralize(participants.length, 'partecipante verrà abbinato', 'partecipanti verranno abbinati')} in modo casuale e le iscrizioni si chiuderanno.`}
+        confirmLabel="Sorteggia"
+        loading={working}
+        onConfirm={runDraw}
+        onCancel={() => setPending(null)}
+      />
+
+      <ConfirmDialog
+        open={pending === 'reset'}
+        tone="danger"
+        icon="unlock"
+        title="Annullare gli abbinamenti?"
+        description="Tutti gli abbinamenti saranno cancellati e l’evento tornerà aperto alle iscrizioni."
+        confirmLabel="Annulla gli abbinamenti"
+        cancelLabel="Lascia com’è"
+        loading={working}
+        onConfirm={runReset}
+        onCancel={() => setPending(null)}
+      />
+    </Page>
+  )
+}
+
+function Avatar({ name }: { name: string }) {
+  return (
+    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-pine-700 text-sm font-semibold text-cream-100">
+      {name.trim().charAt(0).toUpperCase() || '?'}
+    </span>
   )
 }
