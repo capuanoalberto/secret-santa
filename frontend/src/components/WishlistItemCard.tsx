@@ -1,52 +1,52 @@
 import type { ReactNode } from 'react'
 import type { WishlistItem } from '../api/client'
+import Icon from './Icon'
 
-const THEME_TONES = {
-  green: 'bg-green-100 text-green-700',
-  blue: 'bg-blue-100 text-blue-700',
-} as const
-
-/** L'emoji è il primo token della label del tema (es. "📚 Libri"). */
-function themeIcon(theme: string | null): string {
-  return theme ? theme.split(' ')[0] : '🎁'
+/** I temi sono salvati come "📚 Libri": l'emoji fa da decoro, il resto da etichetta. */
+export function parseTheme(theme: string | null): { emoji: string; label: string } | null {
+  if (!theme) return null
+  const trimmed = theme.trim()
+  if (!trimmed) return null
+  const separator = trimmed.indexOf(' ')
+  if (separator === -1) return { emoji: '', label: trimmed }
+  return { emoji: trimmed.slice(0, separator), label: trimmed.slice(separator + 1) }
 }
 
 interface Props {
   item: WishlistItem
-  /** Variante ridotta, usata nella rivelazione dell'assegnazione. */
-  compact?: boolean
-  themeTone?: keyof typeof THEME_TONES
+  /** Variante su fondo chiaro caldo, usata nella rivelazione del destinatario. */
+  onGoldSurface?: boolean
   actions?: ReactNode
 }
 
-export default function WishlistItemCard({ item, compact = false, themeTone = 'green', actions }: Props) {
+export default function WishlistItemCard({ item, onGoldSurface = false, actions }: Props) {
+  const theme = parseTheme(item.theme)
+
   return (
     <div
-      className={
-        compact
-          ? 'bg-white rounded-2xl p-3 flex gap-3 items-start border border-yellow-100 shadow-sm'
-          : 'bg-white border border-red-100 rounded-2xl p-4 flex gap-3 items-start shadow-sm hover:shadow-md transition-shadow'
-      }
+      className={`flex items-start gap-3 rounded-xl border p-3.5 ${
+        onGoldSurface ? 'border-gold-300 bg-white' : 'border-cream-300 bg-cream-100/70'
+      }`}
     >
-      <div className={compact ? 'text-xl' : 'text-2xl mt-0.5'}>{themeIcon(item.theme)}</div>
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2 flex-wrap">
-          <p className={compact ? 'font-bold text-gray-800 text-sm' : 'font-bold text-gray-800 truncate'}>
-            {item.title}
-          </p>
-          {item.theme && (
-            <span
-              className={`text-[11px] uppercase tracking-[0.2em] font-semibold px-2 py-1 rounded-full ${THEME_TONES[themeTone]}`}
-            >
-              {item.theme}
-            </span>
-          )}
-        </div>
+      <span
+        className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg text-base ${
+          onGoldSurface ? 'bg-gold-100' : 'bg-cream-200'
+        }`}
+      >
+        {theme?.emoji || <Icon name="gift" size={17} className="text-gold-600" />}
+      </span>
+
+      <div className="min-w-0 flex-1">
+        <p className="font-medium leading-snug text-ink-900">{item.title}</p>
+        {theme?.label && (
+          <p className="mt-0.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-gold-600">{theme.label}</p>
+        )}
         {item.description && (
-          <p className={`${compact ? 'text-xs' : 'text-sm'} text-gray-500 mt-0.5`}>{item.description}</p>
+          <p className="mt-1.5 text-sm leading-relaxed text-ink-500">{item.description}</p>
         )}
       </div>
-      {actions && <div className="flex gap-1 shrink-0">{actions}</div>}
+
+      {actions && <div className="flex shrink-0 gap-0.5">{actions}</div>}
     </div>
   )
 }

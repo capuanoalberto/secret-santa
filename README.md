@@ -81,8 +81,20 @@ Il frontend fa da proxy verso `http://localhost:8000` per le richieste a `/api`.
 - Persistenza sessione: il `participant_token` viene salvato in `localStorage` (chiavi: `participant_token`, `participant_email`, `participant_name`, `participant_event_join_token`). Questo permette il recupero della sessione dallo stesso browser.
 - Wishlist: rimossi i link ai prodotti; ogni elemento ora contiene `title`, `description` ("Cosa ti piace?") e `theme` (tema del regalo).
 - Data evento: ora si usa il datepicker nativo (`type="date"`) con `min` impostato a oggi per evitare date passate.
-- Font frontend: font "cartoon" scelto `Luckiest Guy` (caricato in `index.html` e applicato globalmente).
 - Migrazione DB: una routine leggera aggiunge automaticamente la colonna `email` alla tabella `participants` sui DB SQLite esistenti all'avvio.
+
+## 🎨 Design
+
+- **Palette** verde bosco / crema / oro / rosso bacca, definita in `tailwind.config.ts`
+  come scale semantiche (`pine`, `cream`, `gold`, `berry`, `ink`).
+- **Tipografia**: `Fraunces` per i titoli, `Inter` per testo e moduli. Nessun font
+  decorativo dentro campi e bottoni, dove la leggibilità conta di più.
+- **Icone**: set SVG interno (`components/Icon.tsx`), tratto uniforme 24×24. Le emoji
+  restano solo come decoro — nella rivelazione del destinatario e nei temi wishlist —
+  perché come icone di interfaccia cambiano forma tra sistemi operativi.
+- **Accessibilità**: anello di focus unico e visibile, errori dei moduli collegati ai
+  campi con `aria-describedby`, dialoghi con `role="alertdialog"` e chiusura con `Esc`,
+  animazioni disattivate con `prefers-reduced-motion`.
 
 ## 🗂️ Struttura
 
@@ -98,10 +110,15 @@ backend/
     services/           logica di sorteggio (derangement)
 frontend/src/
   api/client.ts         client axios tipizzato
-  pages/                Home, Join, Me, Host
-  components/           Snow, Pill, StatusScreen, WishlistEditor, WishlistItemCard
+  pages/                Home, Join, Me, Host, NotFound
+  components/
+    Icon, Button, IconButton, Field, Card, Badge      mattoni dell'interfaccia
+    ConfirmDialog, Toast, CopyField, EmptyState       schemi ricorrenti
+    Page, PageHeader, SiteHeader, StatusScreen        impaginazione
+    Backdrop, Snow                                    decorazioni
+    WishlistEditor, WishlistItemCard                  wishlist
   hooks/                useAsyncData, useCopyToClipboard
-  lib/                  storage (chiavi localStorage), errors
+  lib/                  storage (chiavi localStorage), errors, format
 dev.sh                  avvio locale di tutto lo stack
 ```
 
