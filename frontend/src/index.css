@@ -4,10 +4,14 @@
 
 @layer base {
   body {
-    @apply bg-xmas-cream font-body text-gray-800 min-h-screen;
+    @apply bg-xmas-cream text-gray-800 min-h-screen;
+    font-family: 'Luckiest Guy', 'Mountains of Christmas', cursive, sans-serif;
   }
   h1, h2, h3 {
     @apply font-display;
+  }
+  button, input, textarea, select {
+    font-family: 'Fredoka One', 'Mountains of Christmas', cursive, sans-serif;
   }
 }
 

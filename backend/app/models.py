@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Integer, DateTime, ForeignKey, Enum, Text
+from sqlalchemy import Column, String, Integer, DateTime, ForeignKey, Enum, Text, UniqueConstraint
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from app.database import Base
@@ -30,10 +30,13 @@ class Event(Base):
 
 class Participant(Base):
     __tablename__ = "participants"
+    # L'email identifica il partecipante all'interno di un evento (login leggero).
+    __table_args__ = (UniqueConstraint("event_id", "email", name="uq_participant_event_email"),)
 
     id = Column(String, primary_key=True, default=gen_uuid)
     event_id = Column(String, ForeignKey("events.id"), nullable=False)
     name = Column(String, nullable=False)
+    email = Column(String, nullable=False)
     participant_token = Column(String, unique=True, nullable=False, default=gen_uuid)
     joined_at = Column(DateTime(timezone=True), server_default=func.now())
 
@@ -49,7 +52,6 @@ class WishlistItem(Base):
     participant_id = Column(String, ForeignKey("participants.id"), nullable=False)
     title = Column(String, nullable=False)
     description = Column(Text, nullable=True)
-    url = Column(String, nullable=True)
     theme = Column(String, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 

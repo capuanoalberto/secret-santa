@@ -1,7 +1,9 @@
 import axios from 'axios'
 
+// In sviluppo il proxy di Vite inoltra `/api` al backend; in produzione
+// (frontend e backend su host diversi) si passa VITE_API_URL.
 const api = axios.create({
-  baseURL: '/api',
+  baseURL: import.meta.env.VITE_API_URL || '/api',
   headers: { 'Content-Type': 'application/json' },
 })
 
@@ -32,7 +34,6 @@ export interface WishlistItem {
   id: string
   title: string
   description: string | null
-  url: string | null
   theme: string | null
 }
 export interface ParticipantOut {
@@ -64,10 +65,21 @@ export interface MeOut {
     wishlist_items: WishlistItem[]
   } | null
 }
+export interface JoinRequest {
+  name: string
+  email: string
+}
+
+export interface JoinOut {
+  participant_token: string
+  participant_id: string
+  name: string
+  email: string
+}
+
 export interface WishlistItemCreate {
   title: string
   description?: string
-  url?: string
   theme?: string
 }
 
@@ -78,10 +90,8 @@ export const createEvent = (payload: EventCreatePayload) =>
 export const getEvent = (joinToken: string) =>
   api.get<EventPublicOut>(`/events/${joinToken}`).then(r => r.data)
 
-export const joinEvent = (joinToken: string, name: string) =>
-  api.post<{ participant_token: string; participant_id: string; name: string }>(
-    `/me/join/${joinToken}`, { name }
-  ).then(r => r.data)
+export const joinEvent = (joinToken: string, payload: JoinRequest) =>
+  api.post<JoinOut>(`/me/join/${joinToken}`, payload).then(r => r.data)
 
 export const getMe = (participantToken: string) =>
   api.get<MeOut>(`/me/${participantToken}`).then(r => r.data)

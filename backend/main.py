@@ -1,13 +1,14 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
-from app.database import engine, Base
+from app.database import engine, Base, ensure_database_schema
 from app.routers import events, host, participants, wishlist
 import os
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    ensure_database_schema()
     yield
 
 app = FastAPI(
@@ -17,11 +18,15 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-frontend_url = os.getenv("FRONTEND_URL", "http://localhost:5173")
+# FRONTEND_URL accetta una lista separata da virgole.
+frontend_urls = os.getenv("FRONTEND_URL", "http://localhost:5173")
+allowed_origins = [origin.strip() for origin in frontend_urls.split(",") if origin.strip()]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[frontend_url, "https://*.vercel.app"],
+    allow_origins=allowed_origins,
+    # allow_origins non supporta i wildcard: le preview Vercel vanno via regex.
+    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

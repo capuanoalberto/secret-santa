@@ -1,52 +1,25 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useCallback } from 'react'
 import { useParams } from 'react-router-dom'
 import { getMe } from '../api/client'
-import type { MeOut } from '../api/client'
 import WishlistEditor from '../components/WishlistEditor'
+import WishlistItemCard from '../components/WishlistItemCard'
+import { ErrorScreen, LoadingScreen } from '../components/StatusScreen'
+import Pill from '../components/Pill'
+import { useAsyncData } from '../hooks/useAsyncData'
+import { useCopyToClipboard } from '../hooks/useCopyToClipboard'
 
 export default function Me() {
   const { participantToken } = useParams<{ participantToken: string }>()
-  const [data, setData] = useState<MeOut | null>(null)
-  const [error, setError] = useState('')
-  const [copied, setCopied] = useState(false)
+  const { copied, copy } = useCopyToClipboard()
 
-  const load = useCallback(() => {
-    if (!participantToken) return
-    getMe(participantToken)
-      .then(setData)
-      .catch(() => setError('Non riesco a caricare i tuoi dati. Il link potrebbe essere scaduto.'))
-  }, [participantToken])
+  const fetchMe = useCallback(() => getMe(participantToken!), [participantToken])
+  const { data, error, reload } = useAsyncData(
+    fetchMe,
+    'Non riesco a caricare i tuoi dati. Il link potrebbe essere scaduto.',
+  )
 
-  useEffect(() => { load() }, [load])
-
-  const copyLink = () => {
-    navigator.clipboard.writeText(window.location.href)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
-  }
-
-  if (error) {
-    return (
-      <div className="min-h-screen flex items-center justify-center px-4">
-        <div className="card max-w-sm w-full text-center">
-          <div className="text-5xl mb-4">😔</div>
-          <h2 className="text-2xl font-display text-xmas-red mb-2">Ops!</h2>
-          <p className="text-gray-500 text-sm">{error}</p>
-        </div>
-      </div>
-    )
-  }
-
-  if (!data) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-center">
-          <div className="text-5xl animate-spin">⭐</div>
-          <p className="mt-4 text-gray-500 font-body">Caricamento...</p>
-        </div>
-      </div>
-    )
-  }
+  if (error) return <ErrorScreen message={error} />
+  if (!data) return <LoadingScreen />
 
   const isLocked = data.event_status === 'LOCKED'
 
@@ -62,7 +35,7 @@ export default function Me() {
             ? <span className="badge-locked">🔒 Assegnazioni chiuse</span>
             : <span className="badge-open">🟢 In attesa di assegnazione</span>
           }
-          {data.budget && <span className="text-xs font-semibold bg-yellow-100 text-yellow-700 px-3 py-1 rounded-full">💰 €{data.budget}</span>}
+          {data.budget != null && <Pill tone="yellow">💰 €{data.budget}</Pill>}
         </div>
       </div>
 
@@ -82,19 +55,7 @@ export default function Me() {
               <h3 className="font-bold text-xmas-green-dark text-sm uppercase tracking-wide mb-3">La sua wishlist 🌟</h3>
               <div className="space-y-2">
                 {data.receiver.wishlist_items.map(item => (
-                  <div key={item.id} className="bg-white rounded-2xl p-3 flex gap-3 items-start border border-yellow-100 shadow-sm">
-                    <div className="text-xl">{item.theme ? item.theme.split(' ')[0] : '🎁'}</div>
-                    <div className="flex-1 min-w-0">
-                      <p className="font-bold text-gray-800 text-sm">{item.title}</p>
-                      {item.description && <p className="text-xs text-gray-500 mt-0.5">{item.description}</p>}
-                      {item.url && (
-                        <a href={item.url} target="_blank" rel="noopener noreferrer"
-                          className="text-xs text-xmas-green font-semibold mt-1 inline-flex items-center gap-1 hover:underline">
-                          🔗 {item.url.includes('amazon') ? 'Cerca su Amazon' : 'Vedi prodotto'}
-                        </a>
-                      )}
-                    </div>
-                  </div>
+                  <WishlistItemCard key={item.id} item={item} compact themeTone="blue" />
                 ))}
               </div>
             </div>
@@ -120,7 +81,7 @@ export default function Me() {
         <WishlistEditor
           participantToken={participantToken!}
           items={data.wishlist_items}
-          onUpdate={load}
+          onUpdate={reload}
         />
       </div>
 
@@ -131,7 +92,10 @@ export default function Me() {
           <div className="flex-1">
             <h3 className="font-bold text-gray-800 text-sm">Salva il tuo link personale</h3>
             <p className="text-gray-500 text-xs mt-0.5">Questo link è il tuo accesso personale all'evento. Salvalo nei preferiti!</p>
-            <button onClick={copyLink} className="mt-2 text-xs font-bold text-xmas-green hover:text-xmas-green-dark transition-colors">
+            <button
+              onClick={() => copy(window.location.href)}
+              className="mt-2 text-xs font-bold text-xmas-green hover:text-xmas-green-dark transition-colors"
+            >
               {copied ? '✅ Link copiato!' : '📋 Copia link'}
             </button>
           </div>

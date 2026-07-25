@@ -1,8 +1,8 @@
-from sqlalchemy import create_engine
-from sqlalchemy.ext.declarative import declarative_base
-from sqlalchemy.orm import sessionmaker
 import os
+
 from dotenv import load_dotenv
+from sqlalchemy import create_engine, inspect, text
+from sqlalchemy.orm import declarative_base, sessionmaker
 
 load_dotenv()
 
@@ -13,6 +13,28 @@ connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite")
 engine = create_engine(DATABASE_URL, connect_args=connect_args)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
+
+# Migrazione leggera: colonne aggiunte dopo il primo rilascio, che
+# `create_all` non applica ai database già esistenti.
+_ADDED_COLUMNS: list[tuple[str, str, str]] = [
+    ("participants", "email", "VARCHAR"),
+]
+
+
+def ensure_database_schema() -> None:
+    inspector = inspect(engine)
+    tables = set(inspector.get_table_names())
+
+    with engine.connect() as conn:
+        for table, column, column_type in _ADDED_COLUMNS:
+            if table not in tables:
+                continue
+            existing = {col["name"] for col in inspector.get_columns(table)}
+            if column in existing:
+                continue
+            conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {column_type}"))
+        conn.commit()
+
 
 def get_db():
     db = SessionLocal()

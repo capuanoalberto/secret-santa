@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { createEvent } from '../api/client'
+import { getErrorMessage } from '../lib/errors'
+import { hostSession } from '../lib/storage'
 
 export default function Home() {
   const navigate = useNavigate()
@@ -20,10 +22,15 @@ export default function Home() {
         budget: form.budget ? parseInt(form.budget) : undefined,
         event_date: form.event_date || undefined,
       })
-      localStorage.setItem(`host_${result.join_token}`, result.host_token)
-      localStorage.setItem(`join_token_${result.id}`, result.join_token)
+      hostSession.save({
+        eventId: result.id,
+        joinToken: result.join_token,
+        hostToken: result.host_token,
+      })
       navigate(`/host/${result.host_token}`)
-    } catch { setError('Errore nella creazione. Riprova.') }
+    } catch (err) {
+      setError(getErrorMessage(err, 'Errore nella creazione. Riprova.'))
+    }
     setLoading(false)
   }
 

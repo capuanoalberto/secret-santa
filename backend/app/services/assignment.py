@@ -1,16 +1,17 @@
 import random
-from typing import TypeVar
 
-T = TypeVar("T")
+MAX_SHUFFLE_ATTEMPTS = 1000
+
 
 def generate_random_assignments(participants: list) -> list[tuple]:
     """
-    Generates a derangement (no one is assigned to themselves).
-    Retries until a valid permutation is found — statistically fast for n >= 2.
+    Genera un derangement (nessuno viene assegnato a sé stesso).
+    Rimescola finché non trova una permutazione valida — statisticamente
+    veloce per n >= 2 (probabilità di successo ~1/e a ogni tentativo).
     """
     if len(participants) < 2:
         raise ValueError("Servono almeno 2 partecipanti")
-    for _ in range(1000):
+    for _ in range(MAX_SHUFFLE_ATTEMPTS):
         shuffled = participants[:]
         random.shuffle(shuffled)
         if all(a.id != b.id for a, b in zip(participants, shuffled)):

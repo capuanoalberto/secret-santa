@@ -19,7 +19,7 @@ export default {
         },
       },
       fontFamily: {
-        display: ['"Mountains of Christmas"', 'cursive'],
+        display: ['"Luckiest Guy"', '"Mountains of Christmas"', 'cursive'],
         body: ['Nunito', 'sans-serif'],
       },
       animation: {
