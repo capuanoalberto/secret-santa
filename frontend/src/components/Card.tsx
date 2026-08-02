@@ -35,11 +35,13 @@ interface CardHeaderProps {
 
 export function CardHeader({ title, icon, description, action, count }: CardHeaderProps) {
   return (
-    <div className="mb-4 flex items-start justify-between gap-3">
+    // Su schermi stretti titolo, conteggio e azione non stanno sulla stessa
+    // riga: l'azione scende sotto invece di far troncare il titolo.
+    <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
       <div className="min-w-0">
         <h2 className="flex items-center gap-2 text-lg font-semibold text-pine-800">
           {icon && <Icon name={icon} size={19} className="text-gold-600" />}
-          <span className="truncate">{title}</span>
+          <span className="min-w-0">{title}</span>
           {count !== undefined && (
             <span className="rounded-full bg-cream-200 px-2 py-0.5 text-xs font-semibold text-ink-500 tabular-nums">
               {count}
@@ -48,7 +50,7 @@ export function CardHeader({ title, icon, description, action, count }: CardHead
         </h2>
         {description && <p className="mt-1 text-sm leading-relaxed text-ink-500">{description}</p>}
       </div>
-      {action && <div className="shrink-0">{action}</div>}
+      {action && <div className="sm:shrink-0">{action}</div>}
     </div>
   )
 }

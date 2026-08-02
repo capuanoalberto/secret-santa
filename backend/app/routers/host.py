@@ -33,7 +33,7 @@ def _save_assignments(event: Event, pairs: list[tuple[str, str]], db: Session) -
 def host_dashboard(event: Event = Depends(get_event_by_host_token)):
     return HostDashboardOut(
         event=EventPublicOut.from_event(event, include_join_token=True),
-        participants=[ParticipantOut.model_validate(p) for p in event.participants],
+        participants=[ParticipantOut.from_participant(p) for p in event.participants],
         assignments=[AssignmentOut.from_assignment(a) for a in event.assignments],
     )
 

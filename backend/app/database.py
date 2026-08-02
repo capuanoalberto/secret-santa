@@ -16,9 +16,9 @@ Base = declarative_base()
 
 # Migrazione leggera: colonne aggiunte dopo il primo rilascio, che
 # `create_all` non applica ai database già esistenti.
-_ADDED_COLUMNS: list[tuple[str, str, str]] = [
-    ("participants", "email", "VARCHAR"),
-]
+# Vuota dopo il passaggio agli account: lo schema attuale nasce già completo da
+# `create_all`. Il meccanismo resta per la prossima colonna aggiunta a caldo.
+_ADDED_COLUMNS: list[tuple[str, str, str]] = []
 
 
 def ensure_database_schema() -> None:

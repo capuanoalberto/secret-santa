@@ -30,12 +30,25 @@ export interface EventPublicOut {
   participant_count: number
   join_token?: string | null
 }
+
+/** Un'idea regalo: delle categorie e il racconto di cosa si vorrebbe. */
 export interface WishlistItem {
   id: string
-  title: string
-  description: string | null
-  theme: string | null
+  description: string
+  categories: string[]
 }
+
+export interface WishlistIdeaPayload {
+  description: string
+  categories: string[]
+}
+
+export interface CategorySuggestions {
+  /** Già usate in questo evento, dalla più frequente. */
+  used: string[]
+  suggested: string[]
+}
+
 export interface ParticipantOut {
   id: string
   name: string
@@ -65,22 +78,18 @@ export interface MeOut {
     wishlist_items: WishlistItem[]
   } | null
 }
+
+/** Il nome si manda solo al secondo passo, per le email mai viste prima. */
 export interface JoinRequest {
-  name: string
   email: string
+  display_name?: string
 }
 
 export interface JoinOut {
-  participant_token: string
-  participant_id: string
-  name: string
-  email: string
-}
-
-export interface WishlistItemCreate {
-  title: string
-  description?: string
-  theme?: string
+  status: 'joined' | 'needs_name'
+  participant_token?: string | null
+  email?: string | null
+  name?: string | null
 }
 
 // ---- API calls ----
@@ -96,11 +105,14 @@ export const joinEvent = (joinToken: string, payload: JoinRequest) =>
 export const getMe = (participantToken: string) =>
   api.get<MeOut>(`/me/${participantToken}`).then(r => r.data)
 
-export const addWishlistItem = (token: string, item: WishlistItemCreate) =>
-  api.post<WishlistItem>(`/me/${token}/wishlist`, item).then(r => r.data)
+export const getCategorySuggestions = (token: string) =>
+  api.get<CategorySuggestions>(`/me/${token}/categories`).then(r => r.data)
 
-export const updateWishlistItem = (token: string, itemId: string, item: Partial<WishlistItemCreate>) =>
-  api.put<WishlistItem>(`/me/${token}/wishlist/${itemId}`, item).then(r => r.data)
+export const addWishlistItem = (token: string, idea: WishlistIdeaPayload) =>
+  api.post<WishlistItem>(`/me/${token}/wishlist`, idea).then(r => r.data)
+
+export const updateWishlistItem = (token: string, itemId: string, idea: WishlistIdeaPayload) =>
+  api.put<WishlistItem>(`/me/${token}/wishlist/${itemId}`, idea).then(r => r.data)
 
 export const deleteWishlistItem = (token: string, itemId: string) =>
   api.delete(`/me/${token}/wishlist/${itemId}`)

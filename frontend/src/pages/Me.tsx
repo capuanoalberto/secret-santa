@@ -54,7 +54,7 @@ export default function Me() {
         {isLocked && !data.receiver && <MissedDraw />}
         {!isLocked && <Waiting />}
 
-        {/* La wishlist è il cuore della pagina: sta sempre in evidenza. */}
+        {/* Le idee regalo sono il cuore della pagina: stanno sempre in evidenza. */}
         <Card>
           <WishlistEditor
             participantToken={participantToken!}
@@ -90,7 +90,7 @@ function Reveal({ receiver }: { receiver: NonNullable<MeOut['receiver']> }) {
       <div className="mt-6">
         <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.14em] text-gold-600">
           <Icon name="list" size={15} />
-          La sua wishlist
+          Le sue idee regalo
         </h3>
         {receiver.wishlist_items.length > 0 ? (
           <div className="space-y-2">
@@ -102,7 +102,7 @@ function Reveal({ receiver }: { receiver: NonNullable<MeOut['receiver']> }) {
           <EmptyState
             icon="clock"
             title="Non ha ancora scritto nulla"
-            description="Può aggiungere i suoi desideri in qualsiasi momento: ripassa di qui più avanti."
+            description="Può aggiungere le sue idee in qualsiasi momento: ripassa di qui più avanti."
           />
         )}
       </div>
@@ -139,7 +139,7 @@ function Waiting() {
         <div>
           <h2 className="font-semibold text-pine-800">Il sorteggio non è ancora partito</h2>
           <p className="mt-1 text-sm leading-relaxed text-ink-500">
-            Nel frattempo scrivi la tua wishlist: chi ti verrà assegnato la vedrà appena l’organizzatore
+            Nel frattempo scrivi le tue idee regalo: chi ti verrà assegnato le vedrà appena l’organizzatore
             avvia il sorteggio.
           </p>
         </div>

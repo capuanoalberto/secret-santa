@@ -1,16 +1,7 @@
 import type { ReactNode } from 'react'
 import type { WishlistItem } from '../api/client'
 import Icon from './Icon'
-
-/** I temi sono salvati come "📚 Libri": l'emoji fa da decoro, il resto da etichetta. */
-export function parseTheme(theme: string | null): { emoji: string; label: string } | null {
-  if (!theme) return null
-  const trimmed = theme.trim()
-  if (!trimmed) return null
-  const separator = trimmed.indexOf(' ')
-  if (separator === -1) return { emoji: '', label: trimmed }
-  return { emoji: trimmed.slice(0, separator), label: trimmed.slice(separator + 1) }
-}
+import { parseCategory } from '../lib/categories'
 
 interface Props {
   item: WishlistItem
@@ -20,7 +11,7 @@ interface Props {
 }
 
 export default function WishlistItemCard({ item, onGoldSurface = false, actions }: Props) {
-  const theme = parseTheme(item.theme)
+  const first = item.categories.length > 0 ? parseCategory(item.categories[0]) : null
 
   return (
     <div
@@ -33,17 +24,32 @@ export default function WishlistItemCard({ item, onGoldSurface = false, actions 
           onGoldSurface ? 'bg-gold-100' : 'bg-cream-200'
         }`}
       >
-        {theme?.emoji || <Icon name="gift" size={17} className="text-gold-600" />}
+        {first?.emoji || <Icon name="gift" size={17} className="text-gold-600" />}
       </span>
 
       <div className="min-w-0 flex-1">
-        <p className="font-medium leading-snug text-ink-900">{item.title}</p>
-        {theme?.label && (
-          <p className="mt-0.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-gold-600">{theme.label}</p>
+        {/* Le categorie fanno da intestazione: dicono a colpo d'occhio di cosa
+            si tratta, la descrizione racconta il resto. */}
+        {item.categories.length > 0 && (
+          <ul className="mb-1.5 flex flex-wrap gap-1">
+            {item.categories.map(category => {
+              const { emoji, label } = parseCategory(category)
+              return (
+                <li
+                  key={category}
+                  className={`inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-[0.08em] ${
+                    onGoldSurface ? 'bg-gold-100 text-gold-600' : 'bg-cream-200 text-ink-700'
+                  }`}
+                >
+                  {emoji && <span aria-hidden="true">{emoji}</span>}
+                  <span className="truncate">{label}</span>
+                </li>
+              )
+            })}
+          </ul>
         )}
-        {item.description && (
-          <p className="mt-1.5 text-sm leading-relaxed text-ink-500">{item.description}</p>
-        )}
+
+        <p className="whitespace-pre-line text-sm leading-relaxed text-ink-900">{item.description}</p>
       </div>
 
       {actions && <div className="flex shrink-0 gap-0.5">{actions}</div>}

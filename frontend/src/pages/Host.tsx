@@ -165,7 +165,7 @@ export default function Host() {
             title="Partecipanti"
             icon="users"
             count={participants.length}
-            description="Chi non ha ancora scritto la wishlist rischia un regalo a caso: mandagli un promemoria."
+            description="Chi non ha ancora scritto le sue idee rischia un regalo a caso: mandagli un promemoria."
           />
           {participants.length === 0 ? (
             <EmptyState
@@ -184,10 +184,10 @@ export default function Host() {
                   <span className="min-w-0 flex-1 truncate font-medium text-ink-900">{p.name}</span>
                   {p.wishlist_items.length > 0 ? (
                     <Badge tone="green" icon="check">
-                      {pluralize(p.wishlist_items.length, 'desiderio', 'desideri')}
+                      {pluralize(p.wishlist_items.length, 'idea', 'idee')}
                     </Badge>
                   ) : (
-                    <Badge tone="neutral">Wishlist vuota</Badge>
+                    <Badge tone="neutral">Nessuna idea</Badge>
                   )}
                 </li>
               ))}

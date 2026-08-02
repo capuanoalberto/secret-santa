@@ -1,31 +1,64 @@
-from pydantic import BaseModel, EmailStr
-from typing import Optional
+from typing import Literal, Optional
+
+from pydantic import BaseModel, EmailStr, Field, field_validator
+
 from app.models import EventStatus
+from app.services.categories import MIN_DESCRIPTION, normalize
 
-# Wishlist
-class WishlistItemCreate(BaseModel):
-    title: str
-    description: Optional[str] = None
-    theme: Optional[str] = None
+# Wishlist — un elemento è un'idea regalo: categorie + racconto
+class WishlistIdeaBase(BaseModel):
+    description: str
+    categories: list[str] = Field(min_length=1)
 
-class WishlistItemUpdate(BaseModel):
-    title: Optional[str] = None
-    description: Optional[str] = None
-    theme: Optional[str] = None
+    @field_validator("description")
+    @classmethod
+    def _check_description(cls, value: str) -> str:
+        # Si misura la stringa ripulita: cinquanta spazi non sono un'idea.
+        cleaned = value.strip()
+        if len(cleaned) < MIN_DESCRIPTION:
+            raise ValueError(
+                f"Racconta almeno {MIN_DESCRIPTION} caratteri: al momento sono {len(cleaned)}"
+            )
+        return cleaned
+
+    @field_validator("categories")
+    @classmethod
+    def _check_categories(cls, value: list[str]) -> list[str]:
+        return normalize(value)
+
+class WishlistIdeaCreate(WishlistIdeaBase):
+    pass
+
+class WishlistIdeaUpdate(WishlistIdeaBase):
+    """Aggiornamento completo: descrizione e categorie sono entrambe obbligatorie,
+    quindi non esiste un aggiornamento parziale che lasci l'idea valida."""
 
 class WishlistItemOut(BaseModel):
     id: str
-    title: str
-    description: Optional[str]
-    theme: Optional[str]
-    model_config = {"from_attributes": True}
+    description: str
+    categories: list[str]
+
+    @classmethod
+    def from_item(cls, item) -> "WishlistItemOut":
+        return cls(
+            id=item.id,
+            description=item.description,
+            categories=[c.category for c in item.categories],
+        )
 
 # Participant
 class ParticipantOut(BaseModel):
     id: str
     name: str
     wishlist_items: list[WishlistItemOut] = []
-    model_config = {"from_attributes": True}
+
+    @classmethod
+    def from_participant(cls, participant) -> "ParticipantOut":
+        return cls(
+            id=participant.id,
+            name=participant.name,
+            wishlist_items=[WishlistItemOut.from_item(w) for w in participant.wishlist_items],
+        )
 
 # Event
 class EventCreate(BaseModel):
@@ -66,6 +99,11 @@ class EventCreateOut(BaseModel):
     join_token: str
     model_config = {"from_attributes": True}
 
+class CategorySuggestionsOut(BaseModel):
+    """Categorie già in uso nell'evento più i suggerimenti di partenza."""
+    used: list[str]
+    suggested: list[str]
+
 # Assignment
 class AssignmentPair(BaseModel):
     giver_id: str
@@ -99,7 +137,6 @@ class HostDashboardOut(BaseModel):
 class ReceiverInfo(BaseModel):
     name: str
     wishlist_items: list[WishlistItemOut]
-    model_config = {"from_attributes": True}
 
 class MeOut(BaseModel):
     participant_id: str
@@ -111,21 +148,27 @@ class MeOut(BaseModel):
     wishlist_items: list[WishlistItemOut]
     receiver: Optional[ReceiverInfo] = None
 
+# Accesso
 class JoinRequest(BaseModel):
-    name: str
+    """Il nome arriva solo al secondo passo, per le email mai viste prima."""
     email: EmailStr
+    display_name: Optional[str] = Field(default=None, max_length=60)
 
 class JoinOut(BaseModel):
-    participant_token: str
-    participant_id: str
-    name: str
-    email: EmailStr
+    status: Literal["joined", "needs_name"]
+    participant_token: Optional[str] = None
+    email: Optional[EmailStr] = None
+    name: Optional[str] = None
 
     @classmethod
-    def from_participant(cls, participant) -> "JoinOut":
+    def joined(cls, participant) -> "JoinOut":
         return cls(
+            status="joined",
             participant_token=participant.participant_token,
-            participant_id=participant.id,
-            name=participant.name,
-            email=participant.email,
+            email=participant.user.email,
+            name=participant.user.display_name,
         )
+
+    @classmethod
+    def needs_name(cls, email: str) -> "JoinOut":
+        return cls(status="needs_name", email=email)
